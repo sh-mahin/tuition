@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>টিউশন — আমার পেজ</title>
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white'%3E✓%3C/text%3E%3C/svg%3E">
+  <script>
+    window.addEventListener('error', function (e) {
+      var show = function () {
+        var w = document.querySelector('.wrap') || document.body, d = document.createElement('div');
+        d.className = 'jserr'; d.textContent = 'পেজের কোডে সমস্যা: ' + (e.message || 'অজানা');
+        w.insertBefore(d, w.firstChild);
+      };
+      if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+    });
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <div class="title">টিউশন — আমার পেজ</div>
+        <div class="sub" id="who">শিক্ষকের জন্য</div>
+      </div>
+      <button class="ghost" id="logout" hidden>বের হন</button>
+    </div>
+
+    <!-- PIN -->
+    <div class="card" id="gate">
+      <div class="h">PIN দিন</div>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••">
+      <div class="err" id="perr"></div>
+      <button class="primary" id="go">ঢুকুন</button>
+    </div>
+
+    <div id="main" hidden>
+      <!-- ক্লাস যোগ / এডিট -->
+      <div class="card">
+        <div class="h" id="ftitle">আজকের ক্লাস যোগ করুন</div>
+        <div id="ebanner" class="edit-banner" hidden>পুরনো ক্লাস এডিট করছেন</div>
+        <label for="fdate">তারিখ</label>
+        <input type="date" id="fdate">
+        <div class="grid2">
+          <div><label for="fstart">শুরু</label><input type="time" id="fstart"></div>
+          <div><label for="fend">শেষ</label><input type="time" id="fend"></div>
+        </div>
+        <label>Subject</label>
+        <div class="chips" id="subs"></div>
+        <label for="fnote">নোট (ঐচ্ছিক)</label>
+        <input id="fnote" maxlength="200" placeholder="Chapter 3 শেষ">
+        <div class="err" id="ferr"></div>
+        <button class="primary" id="save">Save</button>
+        <button class="ghost" id="cancel" style="width:100%;margin-top:6px" hidden>বাতিল</button>
+      </div>
+
+      <!-- বেতন -->
+      <div class="card">
+        <div class="between"><div class="h">বেতনের হিসাব</div><span class="sub" id="feeinfo"></span></div>
+        <div id="due" class="sub"></div>
+        <div id="cycles"></div>
+      </div>
+
+      <!-- সব ক্লাস -->
+      <div class="card">
+        <div class="h">সব ক্লাস</div>
+        <div id="list"></div>
+      </div>
+    </div>
+    <div class="ver">সংস্করণ ৫</div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    let PIN = '', D = null, sel = new Set(), editingId = '', busy = false;
+    const store = {
+      get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+      set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} },
+      del: k => { try { localStorage.removeItem(k); } catch (e) {} }
+    };
+
+    /* ---------- PIN ---------- */
+    async function login(pin, silent) {
+      $('perr').textContent = '';
+      $('go').disabled = true;
+      $('go').textContent = 'যাচাই হচ্ছে…';
+      try {
+        await checkPin(pin);
+      } catch (e) {
+        store.del('tpin');
+        if (!silent) $('perr').textContent = e.message || 'সার্ভারে পৌঁছানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।';
+        $('go').disabled = false; $('go').textContent = 'ঢুকুন';
+        return;
+      }
+      PIN = pin; store.set('tpin', pin);
+      try {
+        D = await getData();
+      } catch (e) {
+        $('perr').textContent = 'PIN ঠিক আছে, কিন্তু ডেটা লোড হয়নি: ' + (e.message || 'অজানা সমস্যা');
+        $('go').disabled = false; $('go').textContent = 'ঢুকুন';
+        return;
+      }
+      $('gate').hidden = true; $('main').hidden = false; $('logout').hidden = false;
+      resetForm(); render();
+      $('go').disabled = false; $('go').textContent = 'ঢুকুন';
+    }
+    $('go').onclick = () => { const p = $('pin').value.trim(); if (!p) { $('perr').textContent = 'PIN দিন'; return; } login(p); };
+    $('pin').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
+    $('pin').oninput = () => { $('perr').textContent = ''; };
+    $('logout').onclick = () => { store.del('tpin'); location.reload(); };
+
+    /* ---------- ফর্ম ---------- */
+    function drawSubs() {
+      $('subs').innerHTML = CFG.subjects.map((s, i) =>
+        `<button type="button" class="chip${sel.has(s) ? ' on' : ''}" data-i="${i}">${sel.has(s) ? '✓ ' : ''}${esc(s)}</button>`).join('');
+      $('subs').querySelectorAll('.chip').forEach(b => b.onclick = () => {
+        const s = CFG.subjects[+b.dataset.i];
+        sel.has(s) ? sel.delete(s) : sel.add(s);
+        $('ferr').textContent = '';
+        drawSubs();
+      });
+    }
+    function resetForm() {
+      editingId = '';
+      $('fdate').value = todayStr();
+      $('fstart').value = store.get('lastStart') || '16:00';
+      $('fend').value = store.get('lastEnd') || '17:30';
+      $('fnote').value = '';
+      sel = new Set();
+      $('ftitle').textContent = 'আজকের ক্লাস যোগ করুন';
+      $('save').textContent = 'Save';
+      $('ebanner').hidden = true; $('cancel').hidden = true;
+      $('ferr').textContent = '';
+      drawSubs();
+    }
+    function startEdit(id) {
+      const c = D.classes.find(x => x.id === id);
+      if (!c) return;
+      editingId = id;
+      $('fdate').value = c.date; $('fstart').value = c.start; $('fend').value = c.end;
+      $('fnote').value = c.note || '';
+      sel = new Set(c.subjects);
+      $('ftitle').textContent = 'ক্লাস এডিট করুন';
+      $('save').textContent = 'Update';
+      $('ebanner').hidden = false; $('cancel').hidden = false;
+      drawSubs();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    $('cancel').onclick = resetForm;
+    ['fdate', 'fstart', 'fend'].forEach(id => $(id).addEventListener('input', () => { $('ferr').textContent = ''; }));
+
+    $('save').onclick = async () => {
+      if (busy) return;
+      const c = { id: editingId, date: $('fdate').value, start: $('fstart').value, end: $('fend').value, subjects: [...sel], note: $('fnote').value.trim() };
+      const err = !c.date ? 'তারিখ দিন' : (!c.start || !c.end) ? 'সময় দিন'
+        : toMin(c.end) <= toMin(c.start) ? 'শেষের সময় শুরুর পরে হতে হবে'
+        : !c.subjects.length ? 'অন্তত একটা subject টিক দিন' : '';
+      if (err) { $('ferr').textContent = err; return; }
+      busy = true; $('save').disabled = true; $('save').textContent = 'Save হচ্ছে…';
+      try {
+        D = await saveClass(PIN, c);
+        store.set('lastStart', c.start); store.set('lastEnd', c.end);
+        toast(editingId ? 'আপডেট হয়েছে' : 'ক্লাস যোগ হয়েছে');
+        resetForm(); render();
+      } catch (e) {
+        $('ferr').textContent = e.message;
+        $('save').textContent = editingId ? 'Update' : 'Save';
+      } finally { busy = false; $('save').disabled = false; }
+    };
+
+    /* ---------- তালিকা ও বেতন ---------- */
+    function render() {
+      const S = summary(D);
+      $('feeinfo').textContent = `${bn(CFG.perMonth)} দিন = ${money(CFG.fee)}`;
+      $('due').innerHTML = S.dueCount ? `মোট বকেয়া: <b style="color:var(--warn)">${money(S.dueCount * CFG.fee)}</b>` : '';
+      $('cycles').innerHTML = S.cycles.length ? S.cycles.map((c, i) => {
+        const n = i + 1, paid = !!D.paid[n], complete = c.length >= CFG.perMonth;
+        return `<div class="row">
+          <div><div>${bn(n)} নম্বর মাস <span class="sub">(${bn(c.length)}/${bn(CFG.perMonth)} দিন)</span></div>
+          <div class="sub">${rangeOf(c)}</div></div>
+          <button data-pay="${n}" class="${paid ? 'paid' : ''}">${paid ? 'পরিশোধিত ✓' : complete ? 'Mark paid' : 'আগাম paid'}</button>
+        </div>`;
+      }).reverse().join('') : '<div class="empty">প্রথম ক্লাস যোগ করলে এখানে হিসাব দেখাবে।</div>';
+
+      const all = buildCycles(D.classes).flat().reverse();
+      $('list').innerHTML = all.length ? all.map(c => classItem(c, {
+        showDur: true,
+        actions: `<div class="acts"><button data-edit="${esc(c.id)}">Edit</button><button class="danger" data-del="${esc(c.id)}">Delete</button></div>`
+      })).join('') : '<div class="empty">এখনো কোনো ক্লাস নেই।</div>';
+
+      $('cycles').querySelectorAll('[data-pay]').forEach(b => b.onclick = () => togglePaid(+b.dataset.pay, b));
+      $('list').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => startEdit(b.dataset.edit));
+      $('list').querySelectorAll('[data-del]').forEach(b => b.onclick = () => removeClass(b.dataset.del, b));
+    }
+    async function togglePaid(n, btn) {
+      const now = !D.paid[n];
+      btn.disabled = true;
+      try { D = await setPaid(PIN, n, now); toast(now ? 'পরিশোধিত হিসেবে রাখা হলো' : 'বাকি হিসেবে রাখা হলো'); render(); }
+      catch (e) { toast(e.message); btn.disabled = false; }
+    }
+    async function removeClass(id, btn) {
+      const c = D.classes.find(x => x.id === id);
+      if (!c || !confirm(`${fmtDate(c.date)} তারিখের ক্লাসটা মুছে ফেলবেন?`)) return;
+      btn.disabled = true;
+      try { D = await deleteClass(PIN, id); if (editingId === id) resetForm(); toast('মুছে ফেলা হয়েছে'); render(); }
+      catch (e) { toast(e.message); btn.disabled = false; }
+    }
+
+    /* ---------- শুরু ---------- */
+    const saved = store.get('tpin');
+    if (saved) login(saved, true);
+  </script>
+</body>
+</html>

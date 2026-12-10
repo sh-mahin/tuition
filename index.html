@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>টিউশন হিসাব</title>
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white'%3E✓%3C/text%3E%3C/svg%3E">
+  <script>
+    window.addEventListener('error', function (e) {
+      var show = function () {
+        var w = document.querySelector('.wrap') || document.body, d = document.createElement('div');
+        d.className = 'jserr'; d.textContent = 'পেজের কোডে সমস্যা: ' + (e.message || 'অজানা');
+        w.insertBefore(d, w.firstChild);
+      };
+      if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+    });
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <div class="title">পড়াশোনার হিসাব</div>
+        <div class="sub" id="who"></div>
+      </div>
+      <button class="icon" id="refresh" aria-label="নতুন করে লোড করুন">⟳</button>
+    </div>
+    <div id="app"><div class="loading">লোড হচ্ছে…</div></div>
+    <div class="ver">সংস্করণ ৫</div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+  <script>
+    let D = null, showHours = false;
+    const app = document.getElementById('app');
+
+    async function load(announce) {
+      try {
+        D = await getData();
+        if (CFG.name) document.getElementById('who').textContent = CFG.name;
+        render();
+        if (announce) toast('আপডেট হয়েছে');
+      } catch (e) {
+        if (!D) app.innerHTML = `<div class="card loading">${esc(e.message)}<br>⟳ চেপে আবার চেষ্টা করুন।</div>`;
+        else toast(e.message);
+      }
+    }
+
+    function render() {
+      const S = summary(D);
+      const complete = S.done >= CFG.perMonth;
+      const mins = S.cur.reduce((a, c) => a + dur(c), 0);
+      let h = `<div class="card">
+        <div class="between">
+          <div><div class="sub">চলতি মাস</div><div class="h2">${bn(S.n)} নম্বর মাস</div></div>
+          ${pill(!!D.paid[S.n], complete)}
+        </div>
+        <div class="count"><span class="big">${bn(S.done)}</span> <span class="sub">/ ${bn(CFG.perMonth)} দিন</span></div>
+        ${dotsHtml(S.done)}
+        <div class="sub mt8">${complete ? 'এই মাস পূর্ণ হয়েছে' : `আরও ${bn(CFG.perMonth - S.done)} দিন পড়ালে এই মাস পূর্ণ হবে`}</div>
+        <div class="stats mt14">
+          <div class="stat"><div class="l">মোট বকেয়া</div><div class="v">${S.dueCount ? money(S.dueCount * CFG.fee) : 'নেই'}</div></div>
+          <button class="stat" id="hbtn" aria-label="এই মাসের মোট সময়">
+            <div class="l">এই মাসে সময়</div>
+            <div class="v">${showHours ? fmtDur(mins) : '<span class="accent">দেখুন</span>'}</div>
+          </button>
+        </div>
+      </div>`;
+
+      h += `<div class="card"><div class="h">এই মাসের ক্লাস</div>` +
+        (S.cur.length ? S.cur.slice().reverse().map(c => classItem(c)).join('') : '<div class="empty">এখনো কোনো ক্লাস হয়নি।</div>') +
+        `</div>`;
+
+      const old = S.cycles.slice(0, S.ci);
+      if (old.length) {
+        h += `<div class="card"><div class="h">আগের মাসগুলো</div>` +
+          old.map((c, i) => `<details><summary>
+              <div><div>${bn(i + 1)} নম্বর মাস</div><div class="sub">${rangeOf(c)}</div></div>
+              ${pill(!!D.paid[i + 1], true)}
+            </summary><div class="inner">${c.slice().reverse().map(x => classItem(x)).join('')}</div></details>`).reverse().join('') +
+          `</div>`;
+      }
+      app.innerHTML = h;
+      document.getElementById('hbtn').onclick = () => { showHours = !showHours; render(); };
+    }
+
+    document.getElementById('refresh').onclick = () => load(true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && D) load(); });
+    load();
+  </script>
+</body>
+</html>
